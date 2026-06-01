@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OCR - Reconocer texto</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #111827, #1e293b);
+      color: white;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .app {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 34px;
+      margin-bottom: 10px;
+    }
+
+    .card {
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.15);
+      border-radius: 22px;
+      padding: 20px;
+      margin-top: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    button, label {
+      border: none;
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-weight: bold;
+      cursor: pointer;
+      color: white;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      box-shadow: 0 10px 24px rgba(0,0,0,.25);
+    }
+
+    label input {
+      display: none;
+    }
+
+    video, canvas, img {
+      width: 100%;
+      max-height: 420px;
+      object-fit: contain;
+      border-radius: 18px;
+      background: #020617;
+      margin-top: 12px;
+    }
+
+    .estado {
+      text-align: center;
+      margin-top: 14px;
+      font-size: 18px;
+      color: #fde68a;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      margin-top: 15px;
+      border-radius: 18px;
+      border: none;
+      padding: 16px;
+      font-size: 22px;
+      resize: vertical;
+      box-sizing: border-box;
+    }
+
+    .resultadoHeader {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .oculto {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app">
+    <h1>Reconocer texto con OCR</h1>
+
+    <div class="card">
+      <div class="buttons">
+        <label>
+          Subir imagen
+          <input id="inputImagen" type="file" accept="image/*">
+        </label>
+
+        <button onclick="abrirCamara()">Abrir cámara</button>
+        <button onclick="sacarFoto()">Sacar foto</button>
+        <button onclick="leerTexto()">Leer texto</button>
+      </div>
+
+      <video id="video" autoplay playsinline class="oculto"></video>
+      <canvas id="canvas" class="oculto"></canvas>
+      <img id="preview" class="oculto" alt="Imagen seleccionada">
+
+      <div id="estado" class="estado">Subí una imagen o abrí la cámara.</div>
+    </div>
+
+    <div class="card">
+      <div class="resultadoHeader">
+        <h2>Texto detectado</h2>
+        <button onclick="copiarTexto()">Copiar</button>
+      </div>
+
+      <textarea id="resultado" placeholder="Acá aparecerá el texto detectado..."></textarea>
+    </div>
+  </div>
+
+  <script>
+    const inputImagen = document.getElementById("inputImagen");
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const preview = document.getElementById("preview");
+    const estado = document.getElementById("estado");
+    const resultado = document.getElementById("resultado");
+
+    let stream = null;
+    let imagenActual = null;
+
+    inputImagen.addEventListener("change", () => {
+      const archivo = inputImagen.files[0];
+      if (!archivo) return;
+
+      const url = URL.createObjectURL(archivo);
+      preview.src = url;
+      preview.classList.remove("oculto");
+      video.classList.add("oculto");
+      canvas.classList.add("oculto");
+
+      imagenActual = preview;
+      estado.textContent = "Imagen cargada. Ahora presioná Leer texto.";
+    });
+
+    async function abrirCamara() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "environment"
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        video.classList.remove("oculto");
+        preview.classList.add("oculto");
+        canvas.classList.add("oculto");
+
+        estado.textContent = "Cámara abierta. Apuntá al texto y presioná Sacar foto.";
+      } catch (error) {
+        estado.textContent = "No se pudo abrir la cámara.";
+      }
+    }
+
+    function sacarFoto() {
+      if (!video.srcObject) {
+        estado.textContent = "Primero abrí la cámara.";
+        return;
+      }
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.classList.remove("oculto");
+      video.classList.add("oculto");
+      preview.classList.add("oculto");
+
+      imagenActual = canvas;
+      estado.textContent = "Foto capturada. Ahora presioná Leer texto.";
+    }
+
+    async function leerTexto() {
+      if (!imagenActual) {
+        estado.textContent = "Primero cargá una imagen o sacá una foto.";
+        return;
+      }
+
+      resultado.value = "";
+      estado.textContent = "Leyendo texto... puede tardar unos segundos.";
+
+      try {
+        const { data } = await Tesseract.recognize(
+          imagenActual,
+          "spa+eng",
+          {
+            logger: m => {
+              if (m.status === "recognizing text") {
+                const porcentaje = Math.round(m.progress * 100);
+                estado.textContent = "Reconociendo texto... " + porcentaje + "%";
+              }
+            }
+          }
+        );
+
+        resultado.value = data.text.trim();
+        estado.textContent = "Texto detectado correctamente.";
+      } catch (error) {
+        estado.textContent = "Error al reconocer el texto.";
+      }
+    }
+
+    async function copiarTexto() {
+      const texto = resultado.value.trim();
+
+      if (!texto) {
+        estado.textContent = "No hay texto para copiar.";
+        return;
+      }
+
+      await navigator.clipboard.writeText(texto);
+      estado.textContent = "Texto copiado.";
+    }
+  </script>
+
+</body>
+</html>
